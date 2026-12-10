@@ -1,6 +1,8 @@
 // Vercel serverless function: emails the contact form straight to the site owner through Resend.
 // Env vars (set in the Vercel project): RESEND_API_KEY, CONTACT_TO, CONTACT_FROM
 
+const { classify } = require("./_classify");
+
 const ALLOWED_ORIGINS = ["https://jvecomva.com", "https://www.jvecomva.com"];
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -35,6 +37,10 @@ module.exports = async function handler(req, res) {
   const from = process.env.CONTACT_FROM;
   if (!key || !to || !from) return res.status(500).json({ ok: false, error: "not_configured" });
 
+  const lead = classify({ name, email, message });
+  const emoji = lead.tag === "GOOD LEAD" ? "\u{1F7E2}" : lead.tag === "UNSURE" ? "\u{1F7E1}" : "\u{1F534}";
+  const summary = lead.tag + " \u00b7 " + lead.score + "% chance of spam/scam";
+
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
@@ -42,9 +48,9 @@ module.exports = async function handler(req, res) {
       from,
       to: [to],
       reply_to: email,
-      subject: "Portfolio inquiry from " + name,
-      text: "Name: " + name + "\nEmail: " + email + "\n\n" + message,
-      html: "<p><b>Name:</b> " + esc(name) + "<br><b>Email:</b> " + esc(email) + "</p><p>" + esc(message).replace(/\n/g, "<br>") + "</p>",
+      subject: emoji + " [" + lead.tag + " " + lead.score + "%] Portfolio inquiry from " + name,
+      text: summary + "\nWhy: " + (lead.reasons.join("; ") || "no strong signals") + "\n\nName: " + name + "\nEmail: " + email + "\n\n" + message,
+      html: "<p><b>" + esc(emoji + " " + summary) + "</b><br><small>" + esc(lead.reasons.join("; ") || "no strong signals") + "</small></p><p><b>Name:</b> " + esc(name) + "<br><b>Email:</b> " + esc(email) + "</p><p>" + esc(message).replace(/\n/g, "<br>") + "</p>",
     }),
   }).catch(() => null);
 
