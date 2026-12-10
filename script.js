@@ -27,7 +27,8 @@ revealEls.forEach(el => {
   ro.observe(el);
 });
 
-// Contact form — Formspree
+// Contact form: emailed straight to the owner through /api/contact (Resend); Formspree is the backup.
+const CONTACT_ENDPOINT = '/api/contact';
 const form = document.getElementById('contact-form');
 if (form) {
   form.addEventListener('submit', async e => {
@@ -35,13 +36,23 @@ if (form) {
     const btn = form.querySelector('button[type=submit]');
     btn.textContent = 'Sending…'; btn.disabled = true;
     const data = new FormData(form);
-    try {
-      const res = await fetch('https://formspree.io/f/xyklplag', {
-        method:'POST', body:data, headers:{Accept:'application/json'}
-      });
-      if (res.ok) { btn.textContent='✓ Message Sent!'; btn.style.background='#1a8a5a'; form.reset(); }
-      else throw new Error();
-    } catch {
+    const sent = async () => {
+      try {
+        const res = await fetch(CONTACT_ENDPOINT, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify(Object.fromEntries(data))
+        });
+        if (res.ok && (await res.json()).ok) return true;
+      } catch {}
+      try {
+        const res = await fetch('https://formspree.io/f/xyklplag', {
+          method:'POST', body:data, headers:{Accept:'application/json'}
+        });
+        return res.ok;
+      } catch { return false; }
+    };
+    if (await sent()) { btn.textContent='✓ Message Sent!'; btn.style.background='#1a8a5a'; form.reset(); }
+    else {
       const s=`mailto:jandylviosva@gmail.com?subject=Inquiry from ${data.get('name')}&body=${data.get('message')}`;
       window.location.href=s;
       btn.textContent='Send Message'; btn.disabled=false;
